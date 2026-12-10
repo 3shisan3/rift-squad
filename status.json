@@ -2,12 +2,14 @@
   "id": "rift-squad",
   "name": "裂隙小队",
   "phase": "P0",
-  "milestone": "项目初始化",
-  "repo": "",
-  "url": "",
-  "deploy_status": "local",
-  "next_step": "P0 可玩骨架",
+  "milestone": "项目初始化：裂隙小队立项（B 轨成立——终局预估命中 0.0 第 3、4 条）；Pages 首次开通未就绪，待下一班复验",
+  "repo": "https://github.com/3shisan3/rift-squad",
+  "url": "https://3shisan3.github.io/rift-squad/",
+  "deploy_status": "building",
+  "next_step": "P0 可玩骨架：6×6 网格上部署 3 人小队、敌人意图全可见、爆破改造地形、5 回合内清场或团灭结算",
   "blocked": false,
   "blocked_reason": "",
-  "updated_at": "2026-12-10"
+  "updated_at": "2026-12-10T21:45:45+08:00",
+  "workload": "L",
+  "lane_reason": "命中 0.0 第 3、4 条（按终局预期，量测口径同 ops/measure-game-footprint.py）：矿区 tileset + 3 角色多帧 + 6–8 敌种 + 技能特效 + UI + 音效，子集取自共享库 CC0 包（tiny-dungeon/tiny-battle/pixel-platformer/sokoban/sci-fi-rts/ui-pack/fantasy-ui-borders/game-icons/interface-sounds/rpg-audio/8bit-sfx），终局素材预估 1.2–3MB、整页 >1MB 且需按资源分包懒加载"
 }
