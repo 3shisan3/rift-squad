@@ -1,9 +1,9 @@
 {
   "id": "rift-squad",
   "name": "裂隙小队",
-  "version": "0.2.0",
-  "phase": "P2",
-  "milestone": "P2 完成（5/5）：触屏战术操作加固、受击/爆破/结算动效、6×6+12 单位渲染预算（12 单位/9 意图各 10 秒平均 59.9fps）、切后台/连点/快速重开/键鼠混用边界加固；双尺寸离屏第 3 回合通关各 1000 分。浏览器实测因沙箱 Playwright WinError 5 未做（环境限制）",
+  "version": "1.0.0",
+  "phase": "P3",
+  "milestone": "P3 发布物落地：README 全量重写（玩法/操作/本地运行/静态发布/许可/结构）、版本号三处对齐 v1.0.0、docs/promo 4 张真实截图；本地 390×844/844×390/1280×900 各通关 1000 分、0 console error、0 外链。待线上最终回归",
   "repo": "https://github.com/3shisan3/rift-squad",
   "url": "https://3shisan3.github.io/rift-squad/",
   "deploy_status": "ok",

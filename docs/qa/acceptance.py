@@ -35,7 +35,7 @@ def no_overflow(page):
             assert box["x"] >= -1 and box["x"] + box["width"] <= page.viewport_size["width"] + 1, selector
 
 
-def play(page, mobile, screenshots):
+def play(page, mobile, screenshots, tag=""):
     def button(selector):
         el = page.locator(selector)
         el.tap() if mobile else el.click()
@@ -65,7 +65,7 @@ def play(page, mobile, screenshots):
                 board(move)
             button("#btnSkill0")
             if screenshots and turn == 1 and n == 2:
-                page.screenshot(path=screenshots / "battle.png")
+                page.screenshot(path=screenshots / f"battle{tag}.png")
             board(target)
         if turn < len(ROUTE):
             button("#btnEndTurn")
@@ -75,7 +75,7 @@ def play(page, mobile, screenshots):
     no_overflow(page)
     if screenshots:
         page.wait_for_timeout(500)
-        page.screenshot(path=screenshots / "victory.png")
+        page.screenshot(path=screenshots / f"victory{tag}.png")
     return page.locator("#resScore").inner_text()
 
 
@@ -178,7 +178,9 @@ def main():
                         urlsplit(r.url).netloc != urlsplit(args.url).netloc else None)
                 page.on("response", lambda r: failures.append(f"{r.status} {r.url}") if r.status >= 400 else None)
                 page.goto(args.url + "?v=" + str(time.time_ns()))
-                score = play(page, mobile, args.screenshots if not mobile else None)
+                tag = {390: "-mobile", 844: "-landscape", 1280: "-desktop"}[w]
+                shots = args.screenshots if args.screenshots and w in (390, 1280) else None
+                score = play(page, mobile, shots, tag)
                 assert not failures, failures
                 print(f"{w}x{h} win, score={score}, no overflow/errors/external requests", flush=True)
                 if not args.release and w == 390:

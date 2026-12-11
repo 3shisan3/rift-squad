@@ -12,7 +12,7 @@ import { SECTORS, getSectorById } from './levels.js';
 import { TacticalRenderer } from './renderer.js';
 import { UIController } from './ui.js';
 
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '1.0.0';
 
 class RiftSquadGame {
   constructor() {
