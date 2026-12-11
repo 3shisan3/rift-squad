@@ -10,12 +10,29 @@
   "next_step": "进入维护模式：2027-01-10 前复核线上 200 与健康台账，无外部反馈不做内容迭代",
   "blocked": false,
   "blocked_reason": "",
-  "updated_at": "2026-12-11T21:46:20+08:00",
+  "updated_at": "2026-12-11T21:50:05+08:00",
   "workload": "L",
-  "lane_reason": "命中 0.0 第 3、4 条。沿用 8 个 CC0 包，assets=1,038,823 B / 72 文件，code=150,873 B / 16 文件，runtime_total=1,189,696 B（1.13 MB）。",
+  "lane_reason": "命中 0.0 第 3、4 条。沿用 8 个 CC0 包，assets=1038823 B / 72 文件（含自建索引 packs/manifest.json，非第三方素材），code=150,873 B / 16 文件，runtime_total≈1,193,931 B（1.14 MB）。",
   "deploy_note": "2026-12-11 21:40 以 token + http.sslBackend=openssl 推送 8972086..c1e2049；Pages 33 秒后返回 200 且页面含 v1.0.0；线上 Playwright 三尺寸通关。",
   "maintenance": {
     "last_check": "2026-12-11",
     "next_review": "2027-01-10"
+  },
+  "review": {
+    "at": "2026-12-11T21:50:05+08:00",
+    "by": "built-in subagent（codex/agy 额度不可用，降级）",
+    "result": "PASS 4/5",
+    "online": "200 / 8925B / 含 v1.0.0",
+    "external_links": 0,
+    "promo_screenshots": 4,
+    "version_sources": "index.html #appVersion、src/main.js APP_VERSION、status.json 三处一致",
+    "licenses": "8 包 CC0 均有来源；抽查 3 个素材存在",
+    "skipped": "浏览器验收（三尺寸 Playwright / console error 计数）无法独立复现——沙箱内 driver node.exe WinError 5，需人工在可交互会话确认；项目自述的 0 console error 未获独立证据"
+  },
+  "footprint": {
+    "assets_bytes": 1038823,
+    "asset_files": 72,
+    "code_bytes": 150873,
+    "measured_at": "2026-12-11T21:50:05+08:00"
   }
 }

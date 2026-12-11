@@ -54,6 +54,13 @@
 - **双点同一格取消**：连续点同一格会取消瞄准而不是重复施放（240ms 内的第二次点按用于判定）。
 - 单指操作，无长按 / 多指手势要求；旋转屏幕会重算棋盘尺寸并清除未完成的点按。
 
+## 构建与发布
+
+零构建：不需要 npm / node / 打包器，仓库根目录本身就是可发布的静态站点（GitHub Pages 直接指向 main 根目录）。
+- 本地验证：`python -m http.server 8080` 后访问 `http://localhost:8080/`
+- 发布：`git push` 到 main，GitHub Pages 自动构建
+- 资源：全部相对路径、零外链 CDN；素材按 `assets/packs/manifest.json` 分包懒加载
+
 ## 本地运行
 
 ES Modules 在 `file://` 下会被 CORS 拦截，**必须用 HTTP 打开**（任意静态服务器均可，无需安装依赖）：

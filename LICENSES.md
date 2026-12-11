@@ -152,3 +152,7 @@
 | assets/packs/audio/victory.wav | General Sounds\Fanfares\sfx_sounds_fanfare3.wav |
 | assets/packs/audio/defeat.wav | General Sounds\Negative Sounds\sfx_sounds_negative1.wav |
 | assets/packs/audio/pause.wav | General Sounds\Pause Sounds\sfx_sounds_pause2_in.wav |
+
+## 本项目自建文件（非第三方素材）
+
+- `assets/packs/manifest.json`：项目自己的资源包索引，由本项目生成，不含第三方内容，**无需许可登记**。
