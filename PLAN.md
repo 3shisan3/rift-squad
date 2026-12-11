@@ -20,9 +20,9 @@
 ## 通用验收（每班都跑，不计入阶段内容）
 
 - [x] 本班本地启动 Python HTTP 服务；正式页面、脚本和资源均可读取，双尺寸离屏对局均已通关。
-- [ ] 390×844 / 844×390 的浏览器触屏通关与页面横向溢出检查。上班已验旧版，本班 Playwright 启动时报 WinError 5。
-- [ ] 本版浏览器 console error / pageerror / 外链请求计数。已独立核对运行时代码引用和全部 72 份素材的同源 HTTP 响应。
-- [ ] 本版推送与 Pages 新内容核对。HTTPS OpenSSL 推送被本机代理拒绝；urllib 未取得 HTTP 状态码。
+- [x] 390×844 / 844×390 的浏览器触屏通关与页面横向溢出检查。P3 班 Playwright 正常启动，两个尺寸各完整通关一局（1000 分），`scrollWidth <= innerWidth`。
+- [x] 本版浏览器 console error / pageerror / 外链请求计数。三尺寸均为 0 console error、0 pageerror、0 跨域请求、0 个 ≥400 响应。
+- [x] 本版推送与 Pages 新内容核对。`8972086..c1e2049` 推送成功，Pages 返回 200 且页面含 `v1.0.0`。
 
 ## P0 可玩骨架（一班内完成）
 
@@ -74,8 +74,20 @@
 
 | # | 交付物 | 验收标准 | 状态 |
 | --- | --- | --- | --- |
-| 1 | README（玩法/操作/构建/许可） | 新人照文档能本地跑起来 | 待做 |
-| 2 | 版本号与 `status.json` 一致 | 页面可见版本号，与 status 对齐 | 待做 |
-| 3 | 宣传素材（≥2 张截图 + 一句话卖点） | 存放路径写进 README，可直接用于发布；素材许可清单齐全 | 待做 |
-| 4 | 线上最终回归 | Pages 200，完整跑一局，移动端与桌面端各一次 | 待做 |
-| 5 | 归档 | `phase=done`、`deploy_status=ok`、日志 entry 改 `live` | 待做 |
+| 1 | README（玩法/操作/构建/许可） | 新人照文档能本地跑起来 | 已完成 |
+| 2 | 版本号与 `status.json` 一致 | 页面可见版本号，与 status 对齐 | 已完成 |
+| 3 | 宣传素材（≥2 张截图 + 一句话卖点） | 存放路径写进 README，可直接用于发布；素材许可清单齐全 | 已完成 |
+| 4 | 线上最终回归 | Pages 200，完整跑一局，移动端与桌面端各一次 | 已完成 |
+| 5 | 归档 | `phase=done`、`deploy_status=ok`、日志 entry 改 `live` | 已完成 |
+
+### 2026-12-11 21:45 P3 班验收
+
+**发布物**：`README.md` 重写为可交付文档（一句话卖点、玩法、键鼠表、触屏规则、`python -m http.server` 启动、静态发布步骤、项目结构、许可指向 `LICENSES.md`、可选 QA 命令）。版本号三处对齐 `v1.0.0`：`index.html#appVersion`、`src/main.js` 的 `APP_VERSION`（启动时写入页面）、`status.json.version`；页面缓存参数破得开，线上 HTML 已含 `v1.0.0`。
+
+**宣传素材**：`docs/promo/` 4 张真实截图，由 `python docs/qa/acceptance.py --release --screenshots docs/promo` 在对局中实拍，非摆拍、不降质，也不进入运行时资源目录：`battle-desktop.png`（1280×663，裁掉底部空背景）、`battle-mobile.png`（780×1688 像素 = 390×844 CSS @DPR2）、`victory-desktop.png`（1280×649）、`victory-mobile.png`。README 已写路径与一句卖点。
+
+**本轮回归**：Playwright 本班可正常启动（上一班的 WinError 5 未复现）。本地 8271 端口与线上 Pages 各跑一遍 `acceptance.py --release`，390×844、844×390、1280×900 三个视口都从部署打到底，第 3 回合清场 1000 分；每视口 0 console error、0 pageerror、0 跨域请求、0 个 ≥400 响应，`scrollWidth` 未超视口。线上 `https://3shisan3.github.io/rift-squad/` 返回 200 且含 `v1.0.0`，推送区间 `8972086..c1e2049`。
+
+**体量复核**（`python ops/measure-game-footprint.py`）：assets 1,038,823 B / 72 文件，code 150,825 B / 16 文件，runtime_total 1,189,648 B（1.13 MB），仍命中 0.0 第 3、4 条，留在 B 轨独立发布。
+
+**维护**：`status.json` 进 `phase=done`、`deploy_status=ok`，`maintenance.last_check=2026-12-11`、`next_review=2027-01-10`（30 天一轮）。30 天内最多 1 次内容迭代，且需在 PLAN 写清动机。

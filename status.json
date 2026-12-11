@@ -2,16 +2,20 @@
   "id": "rift-squad",
   "name": "裂隙小队",
   "version": "1.0.0",
-  "phase": "P3",
-  "milestone": "P3 发布物落地：README 全量重写（玩法/操作/本地运行/静态发布/许可/结构）、版本号三处对齐 v1.0.0、docs/promo 4 张真实截图；本地 390×844/844×390/1280×900 各通关 1000 分、0 console error、0 外链。待线上最终回归",
+  "phase": "done",
+  "milestone": "P3 完成（5/5）并归档：README 全量重写、页面/代码/status 三处版本号对齐 v1.0.0、docs/promo 4 张真实截图（桌面激战 1280×663、390×844 竖屏、竖屏结算、桌面结算）、线上最终回归 390×844 + 844×390 + 1280×900 各第 3 回合清场 1000 分、0 console error、0 外链、0 横向溢出",
   "repo": "https://github.com/3shisan3/rift-squad",
   "url": "https://3shisan3.github.io/rift-squad/",
   "deploy_status": "ok",
-  "next_step": "P3 发布与推广：README（玩法/操作/构建/许可）、版本号 v1.0.0 对齐、promo ≥2 张截图 + 一句话卖点、线上最终回归、归档 phase=done",
+  "next_step": "进入维护模式：2027-01-10 前复核线上 200 与健康台账，无外部反馈不做内容迭代",
   "blocked": false,
   "blocked_reason": "",
-  "updated_at": "2026-12-11T12:57:35+08:00",
+  "updated_at": "2026-12-11T21:46:20+08:00",
   "workload": "L",
-  "lane_reason": "命中 0.0 第 3、4 条。沿用 8 个 CC0 包，assets=1,038,823 B / 72 文件，code=150,465 B / 16 文件，runtime_total=1,189,288 B（1.13 MB）。",
-  "deploy_note": "2026-12-11 主控重推成功（c805600..aa48a21）：首次 push 被沙箱 git prompt 脚本 WinError 5 拒绝，改用带 token 的 openssl 后端推送；Pages 内容 8900B→8925B 已刷新"
+  "lane_reason": "命中 0.0 第 3、4 条。沿用 8 个 CC0 包，assets=1,038,823 B / 72 文件，code=150,825 B / 16 文件，runtime_total=1,189,648 B（1.13 MB）。",
+  "deploy_note": "2026-12-11 21:40 以 token + http.sslBackend=openssl 推送 8972086..c1e2049；Pages 33 秒后返回 200 且页面含 v1.0.0；线上 Playwright 三尺寸通关。",
+  "maintenance": {
+    "last_check": "2026-12-11",
+    "next_review": "2027-01-10"
+  }
 }
