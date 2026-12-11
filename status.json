@@ -7,10 +7,10 @@
   "repo": "https://github.com/3shisan3/rift-squad",
   "url": "https://3shisan3.github.io/rift-squad/",
   "deploy_status": "pending",
-  "next_step": "推送 P2 提交并验证 Pages 新内容，随后在可启动 Playwright 的环境补验双尺寸页面与帧率。",
+  "next_step": "在可联网环境用 OpenSSL 重试推送 main，核对 Pages 新内容，再补验双尺寸浏览器通关和帧率。",
   "blocked": false,
   "blocked_reason": "",
-  "updated_at": "2026-12-11T12:52:26+08:00",
+  "updated_at": "2026-12-11T12:53:17+08:00",
   "workload": "L",
-  "lane_reason": "命中 0.0 第 3、4 条。沿用 8 个 CC0 包，assets=1,038,823 B / 72 文件，code=150,461 B / 16 文件，runtime_total=1,189,284 B（1.13 MB）。"
+  "lane_reason": "命中 0.0 第 3、4 条。沿用 8 个 CC0 包，assets=1,038,823 B / 72 文件，code=150,465 B / 16 文件，runtime_total=1,189,288 B（1.13 MB）。"
 }
