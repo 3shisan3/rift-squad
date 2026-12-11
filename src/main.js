@@ -3,11 +3,11 @@
 import { assets } from './assets.js';
 import { audio } from './audio.js';
 import { loadSave, persistSave, recordVictory } from './storage.js';
-import { createGrid, computeReachableTiles, getUnitAt } from './grid.js';
+import { createGrid, computeReachableTiles, movementPath, getUnitAt } from './grid.js';
 import { createSquad, getSkillTargets, getSkillPreview, executeUnitSkill } from './units.js';
 import { createEnemies, executeSingleEnemyIntent, repositionEnemies } from './ai.js';
 import { planAllIntents, refreshAllIntents } from './intent.js';
-import { emitFx, addLog } from './terrain.js';
+import { moveUnit, emitFx, addLog } from './terrain.js';
 import { SECTORS, getSectorById } from './levels.js';
 import { TacticalRenderer } from './renderer.js';
 import { UIController } from './ui.js';
@@ -23,6 +23,11 @@ class RiftSquadGame {
     this.paused = false;
     this.guideOpen = false;
     this.lastFrame = 0;
+    this.loadId = 0;
+    this.loading = false;
+    this.gesture = null;
+    this.pendingTap = null;
+    this.enemyTurn = null;
 
     this.state = {
       phase: 'START', // START | DEPLOY | PLAY | RESULT
@@ -75,17 +80,17 @@ class RiftSquadGame {
     this._boot();
   }
 
-  async _boot() {
+  _boot() {
     const verEl = document.getElementById('appVersion');
     if (verEl) verEl.textContent = `v${APP_VERSION}`;
 
     this.ui.updateMuteButton(this.save.muted);
-    await assets.loadPack('core');
-    // 后台预加载第 1 层与音效包，其余矿区层在进入时懒加载
-    assets.loadPack('sector1').catch(() => {});
+    // 营地与引导可立即交互，正式入场时会等待贴图就绪。
+    assets.loadPack('core').then(() => assets.loadPack('sector1')).catch(() => {});
 
     this.ui.renderStartScreen(this.selectedSectorId, this.save);
     this.ui.setScreen('START');
+    this.ui.els.btnStartPlay.disabled = false;
 
     if (!this.save.seenGuide) {
       this.toggleGuide(true);
@@ -116,28 +121,66 @@ class RiftSquadGame {
       }
     });
 
-    // 指针（鼠标 + 触屏统一）交互
-    this.canvas.addEventListener('pointermove', (ev) => {
-      if (this.paused || this.guideOpen || this.state.busy) return;
-      const cell = this.renderer.screenToCell(ev.clientX, ev.clientY);
-      this._setHoverCell(cell);
-    });
-    this.canvas.addEventListener('pointerleave', () => {
-      this._setHoverCell(null);
-    });
     this.canvas.addEventListener('pointerdown', (ev) => {
+      if (!ev.isPrimary) {
+        this._clearGesture();
+        return;
+      }
+      if (ev.button !== 0 || !this._canAct()) return;
       ev.preventDefault();
       audio.unlock();
-      if (this.paused || this.guideOpen || this.state.busy) return;
+      this.canvas.setPointerCapture(ev.pointerId);
+      this.gesture = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      this._setHoverCell(this.renderer.screenToCell(ev.clientX, ev.clientY));
+    });
+    this.canvas.addEventListener('pointermove', (ev) => {
+      if (!ev.isPrimary || !this._canAct()) return;
+      if (this._dragged(ev)) {
+        this._cancelTarget();
+        return;
+      }
+      if (ev.pointerType === 'mouse' || this.gesture) {
+        this._setHoverCell(this.renderer.screenToCell(ev.clientX, ev.clientY));
+      }
+    });
+    this.canvas.addEventListener('pointerleave', () => this._setHoverCell(null));
+    this.canvas.addEventListener('pointercancel', () => this._clearGesture());
+    this.canvas.addEventListener('lostpointercapture', (ev) => {
+      if (this.gesture?.id === ev.pointerId) this._clearGesture();
+    });
+    this.canvas.addEventListener('pointerup', (ev) => {
+      if (this.gesture?.id !== ev.pointerId || !this._canAct()) return;
+      if (this._dragged(ev)) {
+        this._cancelTarget();
+        return;
+      }
+      this.gesture = null;
       const cell = this.renderer.screenToCell(ev.clientX, ev.clientY);
-      if (cell) this._handleCellTap(cell.x, cell.y);
+      if (!cell) return;
+      if (this.pendingTap) {
+        const previous = this.pendingTap;
+        this._clearGesture();
+        if (previous.x === cell.x && previous.y === cell.y) {
+          this._cancelTarget();
+          return;
+        }
+        this._handleCellTap(previous.x, previous.y);
+      }
+      if (!this._canAct()) return;
+      this._setHoverCell(cell);
+      this.pendingTap = { ...cell, timer: setTimeout(() => {
+        this.pendingTap = null;
+        if (this._canAct()) this._handleCellTap(cell.x, cell.y);
+      }, 240) };
     });
 
     // 键盘快捷键（1/2/3 选人，Q/E 切技能，M 移动，Space/Enter 结束回合，P/Esc 暂停，R 重开）
     window.addEventListener('keydown', (ev) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(ev.code)) {
-        ev.preventDefault();
-      }
+      if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.isComposing) return;
+      const activate = ev.code === 'Space' || ev.code === 'Enter';
+      if (activate && (this.guideOpen || this._canAct() ||
+          (this.state.busy && !this.paused))) ev.preventDefault();
+      if (ev.repeat || this.loading) return;
       if (this.guideOpen) {
         if (ev.code === 'Escape' || ev.code === 'Enter' || ev.code === 'Space') {
           this.toggleGuide(false);
@@ -151,6 +194,10 @@ class RiftSquadGame {
         return;
       }
       if (this.paused) return;
+      if (ev.code === 'KeyR' && this.state.sector && this.state.phase !== 'START') {
+        this.startSector(this.state.sector.id);
+        return;
+      }
 
       if (this.state.phase === 'DEPLOY') {
         if (ev.code === 'Space' || ev.code === 'Enter') {
@@ -174,14 +221,36 @@ class RiftSquadGame {
           this.selectSkill(1);
         } else if (ev.code === 'Space' || ev.code === 'Enter') {
           this.endPlayerTurn();
-        } else if (ev.code === 'KeyR') {
-          this.startSector(this.state.sector.id);
         }
       }
     });
   }
 
+  _canAct() {
+    return !this.loading && !this.paused && !this.guideOpen && !this.state.busy &&
+      (this.state.phase === 'PLAY' || this.state.phase === 'DEPLOY');
+  }
+
+  _dragged(ev) {
+    return this.gesture && Math.hypot(ev.clientX - this.gesture.x, ev.clientY - this.gesture.y) > 10;
+  }
+
+  _clearGesture() {
+    if (this.pendingTap) clearTimeout(this.pendingTap.timer);
+    this.pendingTap = null;
+    this.gesture = null;
+    this._setHoverCell(null);
+  }
+
+  _cancelTarget() {
+    this._clearGesture();
+    if (this.state.phase !== 'PLAY') return;
+    this.uiCtx.mode = 'INSPECT';
+    this.ui.renderHud(this.state, this.uiCtx, this.save);
+  }
+
   _resizeBoard() {
+    this._clearGesture();
     if (!this.boardWrap) return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -207,6 +276,11 @@ class RiftSquadGame {
   }
 
   goToStart() {
+    this.loadId++;
+    this.loading = false;
+    this.ui.els.btnStartPlay.querySelector('span').textContent = '进入矿区作战';
+    this.enemyTurn = null;
+    this._clearGesture();
     audio.play('ui_click', 0.4);
     this.paused = false;
     this.state.phase = 'START';
@@ -227,36 +301,52 @@ class RiftSquadGame {
 
   togglePause(force, silent = false) {
     const next = typeof force === 'boolean' ? force : !this.paused;
+    this._clearGesture();
     this.paused = next;
     this.ui.setPauseVisible(next);
     if (!silent) audio.play('pause', 0.45);
   }
 
   toggleGuide(open) {
+    this._clearGesture();
     this.guideOpen = open;
     this.ui.setGuideVisible(open);
     if (!open && !this.save.seenGuide) {
       this.save.seenGuide = true;
       persistSave(this.save);
     }
-    if (open) audio.play('ui_select', 0.35);
-    else audio.play('ui_click', 0.35);
+    if (open && audio.unlocked) audio.play('ui_select', 0.35);
+    else if (!open) audio.play('ui_click', 0.35);
   }
 
   async startSector(sectorId) {
+    const loadId = ++this.loadId;
+    this.loading = true;
+    this._clearGesture();
     audio.unlock();
     audio.play('turn_start', 0.5);
     const sector = getSectorById(sectorId);
     this.selectedSectorId = sector.id;
-    this.paused = false;
-    this.ui.setPauseVisible(false);
+    this.ui.els.btnStartPlay.querySelector('span').textContent = '正在载入矿区…';
 
     // 懒加载对应矿区层素材包与音效包
-    await Promise.all([
-      assets.loadPack('core'),
-      assets.loadPack(sector.pack),
-      audio.ensureLoaded(),
-    ]);
+    try {
+      await Promise.all([
+        assets.loadPack('core'),
+        assets.loadPack(sector.pack),
+        audio.ensureLoaded(),
+      ]);
+    } catch {
+      if (loadId === this.loadId) this.ui.showLoadError(this.state.phase);
+      return;
+    } finally {
+      if (loadId === this.loadId) this.loading = false;
+    }
+    if (loadId !== this.loadId) return;
+    this.enemyTurn = null;
+    this.paused = false;
+    this.ui.setPauseVisible(false);
+    this.ui.els.btnStartPlay.querySelector('span').textContent = '进入矿区作战';
 
     this.state = {
       phase: 'DEPLOY',
@@ -282,12 +372,14 @@ class RiftSquadGame {
     };
 
     this.ui.setScreen('DEPLOY');
+    if (document.hidden) this.togglePause(true, true);
     this._resizeBoard();
     this.ui.renderHud(this.state, this.uiCtx, this.save);
   }
 
   resetDeploy() {
-    if (this.state.phase !== 'DEPLOY') return;
+    if (this.state.phase !== 'DEPLOY' || !this._canAct()) return;
+    this._clearGesture();
     audio.play('ui_click', 0.4);
     for (const u of this.state.squad) {
       u.placed = false;
@@ -299,7 +391,8 @@ class RiftSquadGame {
   }
 
   quickDeploy() {
-    if (this.state.phase !== 'DEPLOY') return;
+    if (this.state.phase !== 'DEPLOY' || !this._canAct()) return;
+    this._clearGesture();
     audio.unlock();
     audio.play('deploy', 0.55);
     for (const slot of this.state.sector.quickDeploy) {
@@ -324,6 +417,8 @@ class RiftSquadGame {
   }
 
   selectUnit(unitId, silent = false) {
+    if (!this._canAct()) return;
+    this._clearGesture();
     const unit = this.state.squad.find((u) => u.id === unitId);
     if (!unit) return;
     if (this.state.phase === 'PLAY' && unit.hp <= 0) return;
@@ -345,7 +440,8 @@ class RiftSquadGame {
   }
 
   setActionMode(mode) {
-    if (this.state.phase !== 'PLAY' || this.state.busy) return;
+    if (this.state.phase !== 'PLAY' || !this._canAct()) return;
+    this._clearGesture();
     const unit = this._getSelectedUnit();
     if (!unit) return;
     if (mode === 'MOVE' && unit.moved) return;
@@ -356,7 +452,8 @@ class RiftSquadGame {
   }
 
   selectSkill(skillIdx) {
-    if (this.state.phase !== 'PLAY' || this.state.busy) return;
+    if (this.state.phase !== 'PLAY' || !this._canAct()) return;
+    this._clearGesture();
     const unit = this._getSelectedUnit();
     if (!unit || unit.acted) return;
     unit.selectedSkill = skillIdx;
@@ -386,6 +483,7 @@ class RiftSquadGame {
   }
 
   _setHoverCell(cell) {
+    if (this.uiCtx.hoverCell?.x === cell?.x && this.uiCtx.hoverCell?.y === cell?.y) return;
     this.uiCtx.hoverCell = cell;
     this._updateSkillPreview();
   }
@@ -410,7 +508,8 @@ class RiftSquadGame {
       this._handleDeployTap(gx, gy);
       return;
     }
-    if (this.state.phase !== 'PLAY' || this.state.busy) return;
+    if (this.state.phase !== 'PLAY' || !this._canAct()) return;
+    this._clearGesture();
 
     const unit = this._getSelectedUnit();
     const clickedUnit = getUnitAt(this.state, gx, gy);
@@ -442,8 +541,8 @@ class RiftSquadGame {
     // 移动模式 -> 移动过去并自动切到技能模式方便连续操作
     if (unit && this.uiCtx.mode === 'MOVE' && !unit.moved) {
       if (this.uiCtx.reachable.has(`${gx},${gy}`)) {
-        unit.x = gx;
-        unit.y = gy;
+        const path = movementPath(this.uiCtx.reachable, unit, gx, gy);
+        moveUnit(this.state, unit, gx, gy, path);
         unit.moved = true;
         audio.play('step', 0.5);
         refreshAllIntents(this.state);
@@ -504,8 +603,9 @@ class RiftSquadGame {
     }
   }
 
-  async endPlayerTurn() {
-    if (this.state.phase !== 'PLAY' || this.state.busy) return;
+  endPlayerTurn() {
+    if (this.state.phase !== 'PLAY' || !this._canAct()) return;
+    this._clearGesture();
     audio.unlock();
     audio.play('ui_click', 0.45);
     this.state.busy = true;
@@ -514,26 +614,23 @@ class RiftSquadGame {
     this.uiCtx.skillPreview = null;
     this.ui.renderHud(this.state, this.uiCtx, this.save);
 
-    const activeEnemies = this.state.enemies.filter((e) => e.hp > 0);
-    for (const enemy of activeEnemies) {
-      if (this.state.phase !== 'PLAY') return;
+    this.enemyTurn = { queue: this.state.enemies.filter(e => e.hp > 0), delay: 0.22 };
+  }
+
+  _stepEnemyTurn(dt) {
+    const turn = this.enemyTurn;
+    turn.delay -= dt;
+    if (turn.delay > 0) return;
+    turn.delay = 0.22;
+    while (turn.queue.length) {
+      const enemy = turn.queue.shift();
       if (enemy.hp <= 0) continue;
-
-      await this._wait(220);
-      if (this.state.phase !== 'PLAY') return;
-
       executeSingleEnemyIntent(this.state, enemy);
       refreshAllIntents(this.state);
-      this.ui.renderHud(this.state, this.uiCtx, this.save);
-
-      if (this._checkEndConditions()) {
-        this.state.busy = false;
-        return;
-      }
+      if (!this._checkEndConditions()) this.ui.renderHud(this.state, this.uiCtx, this.save);
+      return;
     }
-
-    await this._wait(220);
-    if (this.state.phase !== 'PLAY') return;
+    this.enemyTurn = null;
 
     // 检查回合上限
     if (this.state.turn >= this.state.sector.turnLimit) {
@@ -580,6 +677,8 @@ class RiftSquadGame {
   }
 
   _finishGame(win, reason) {
+    this.enemyTurn = null;
+    this._clearGesture();
     this.state.phase = 'RESULT';
     this.state.busy = false;
 
@@ -615,20 +714,17 @@ class RiftSquadGame {
     this.ui.setScreen('RESULT');
   }
 
-  _wait(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
   _loop(now) {
     const dt = Math.min((now - this.lastFrame) / 1000, 0.05);
     this.lastFrame = now;
 
-    if (!this.paused && (this.state.phase === 'DEPLOY' || this.state.phase === 'PLAY' || this.state.phase === 'RESULT')) {
+    if (this.enemyTurn && !this.loading && !this.paused && !this.guideOpen && !document.hidden) this._stepEnemyTurn(dt);
+    if (!this.paused && !this.guideOpen && (this.state.phase === 'DEPLOY' || this.state.phase === 'PLAY' || this.state.phase === 'RESULT')) {
       this.renderer.consumeFxQueue(this.state, audio);
       this.renderer.update(dt);
     }
 
-    if (this.state.phase !== 'START' && this.state.grid.length > 0) {
+    if (!document.hidden && this.state.phase !== 'START' && this.state.grid.length > 0) {
       this.renderer.render(this.state, this.uiCtx);
     }
 

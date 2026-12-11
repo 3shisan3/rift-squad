@@ -3,6 +3,7 @@
 class AssetManager {
   constructor() {
     this.manifest = null;
+    this.manifestRequest = null;
     this.images = new Map();
     this.audioUrls = new Map();
     this.loadedPacks = new Set();
@@ -11,10 +12,18 @@ class AssetManager {
 
   async init() {
     if (this.manifest) return this.manifest;
-    const res = await fetch('assets/packs/manifest.json');
-    if (!res.ok) throw new Error(`manifest load failed: ${res.status}`);
-    this.manifest = await res.json();
-    return this.manifest;
+    if (!this.manifestRequest) {
+      this.manifestRequest = fetch('assets/packs/manifest.json').then(res => {
+        if (!res.ok) throw new Error(`manifest load failed: ${res.status}`);
+        return res.json();
+      });
+    }
+    try {
+      this.manifest = await this.manifestRequest;
+      return this.manifest;
+    } finally {
+      this.manifestRequest = null;
+    }
   }
 
   async loadPack(packName) {
@@ -33,7 +42,7 @@ class AssetManager {
           this.audioUrls.set(key, url);
           return Promise.resolve();
         }
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
           const img = new Image();
           img.decoding = 'async';
           img.onload = () => {
@@ -41,9 +50,7 @@ class AssetManager {
             this.images.set(key, img);
             resolve();
           };
-          img.onerror = () => {
-            resolve();
-          };
+          img.onerror = () => reject(new Error(`image load failed: ${url}`));
           img.src = url;
         });
       });

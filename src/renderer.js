@@ -19,6 +19,18 @@ export class TacticalRenderer {
     this.shakePower = 0;
     this.time = 0;
     this.spriteBounds = new WeakMap();
+    this.moves = new Map();
+    this.hits = new Map();
+    this.terrainLayer = document.createElement('canvas');
+    this.cachedGrid = null;
+    this.animatedTiles = [];
+  }
+
+  clearEffects() {
+    this.moves.clear();
+    this.hits.clear();
+    this.beams.length = this.rings.length = this.particles.length = this.floatTexts.length = 0;
+    this.shakeTime = this.shakePower = 0;
   }
 
   _getSpriteBounds(img) {
@@ -62,6 +74,8 @@ export class TacticalRenderer {
     this.boardSize = size;
     this.pad = Math.max(12, Math.floor(size * 0.036));
     this.cellSize = (size - this.pad * 2) / GRID_SIZE;
+    this.clearEffects();
+    this.cachedGrid = null;
     this.canvas.width = Math.round(size * this.dpr);
     this.canvas.height = Math.round(size * this.dpr);
     this.canvas.style.width = `${size}px`;
@@ -70,8 +84,8 @@ export class TacticalRenderer {
 
   screenToCell(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
-    const x = clientX - rect.left - this.pad;
-    const y = clientY - rect.top - this.pad;
+    const x = (clientX - rect.left - this.canvas.clientLeft) * this.boardSize / this.canvas.clientWidth - this.pad;
+    const y = (clientY - rect.top - this.canvas.clientTop) * this.boardSize / this.canvas.clientHeight - this.pad;
     const gx = Math.floor(x / this.cellSize);
     const gy = Math.floor(y / this.cellSize);
     if (gx < 0 || gx >= GRID_SIZE || gy < 0 || gy >= GRID_SIZE) return null;
@@ -98,7 +112,12 @@ export class TacticalRenderer {
     if (!state.fxQueue || state.fxQueue.length === 0) return;
     while (state.fxQueue.length > 0) {
       const fx = state.fxQueue.shift();
-      if (fx.type === 'sfx') {
+      if (fx.type === 'move') {
+        const motion = this.moves.get(fx.unitId);
+        // 同一轮重定位可能连续走两格。
+        const path = motion?.start === this.time ? motion.path.concat(fx.path.slice(1)) : fx.path;
+        this.moves.set(fx.unitId, { path, start: this.time, duration: 0.10 * (path.length - 1) });
+      } else if (fx.type === 'sfx') {
         audio.play(fx.key, fx.volume ?? 0.55);
       } else if (fx.type === 'shake') {
         this.shakePower = Math.max(this.shakePower, fx.power || 6);
@@ -146,6 +165,8 @@ export class TacticalRenderer {
           life: 0.38,
           maxLife: 0.38,
         });
+        this.rings.push({ x: c.x, y: c.y, maxR: r * 0.55, color: '#fff1b2',
+          life: 0.16, maxLife: 0.16, flare: true });
         for (let i = 0; i < 18; i++) {
           const ang = (Math.PI * 2 * i) / 18 + Math.random() * 0.3;
           const spd = (60 + Math.random() * 110) * (this.cellSize / 74);
@@ -162,6 +183,7 @@ export class TacticalRenderer {
         }
       } else if (fx.type === 'rubble' || fx.type === 'hit') {
         const c = this.cellCenter(fx.x, fx.y);
+        if (fx.unitId) this.hits.set(fx.unitId, this.time + 0.20);
         const count = fx.type === 'rubble' ? 14 : 8;
         for (let i = 0; i < count; i++) {
           const ang = Math.random() * Math.PI * 2;
@@ -183,6 +205,12 @@ export class TacticalRenderer {
 
   update(dt) {
     this.time += dt;
+    for (const [id, motion] of this.moves) {
+      if (this.time >= motion.start + motion.duration) this.moves.delete(id);
+    }
+    for (const [id, until] of this.hits) {
+      if (this.time >= until) this.hits.delete(id);
+    }
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - dt);
       if (this.shakeTime === 0) this.shakePower = 0;
@@ -231,103 +259,18 @@ export class TacticalRenderer {
       ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
     }
 
-    const sectorPack = state.sector ? state.sector.pack : 'sector1';
-
-    // 1. 棋盘外框装饰
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(this.pad - 3, this.pad - 3, this.cellSize * GRID_SIZE + 6, this.cellSize * GRID_SIZE + 6);
-
-    // 2. 坐标刻度
-    ctx.fillStyle = '#64748b';
-    ctx.font = `600 ${Math.max(9, Math.floor(this.pad * 0.62))}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
-    for (let i = 0; i < GRID_SIZE; i++) {
-      const cx = this.pad + (i + 0.5) * this.cellSize;
-      const cy = this.pad + (i + 0.5) * this.cellSize;
-      ctx.fillText(cols[i], cx, this.pad * 0.45);
-      ctx.fillText(String(i + 1), this.pad * 0.45, cy);
+    if (this.cachedGrid !== state.grid || this.cachedRevision !== state.terrainRevision) {
+      this._cacheTerrain(state);
     }
-
-    // 3. 地形格子渲染（真实贴图）
-    const floorA = assets.getImage('floor_a', sectorPack);
-    const floorB = assets.getImage('floor_b', sectorPack);
-    const wallBedrock = assets.getImage('wall_sector', sectorPack, true) || assets.getImage('wall_bedrock', 'core');
-    const wallCracked = assets.getImage('wall_cracked', 'core');
-    const coverBarricade = assets.getImage('cover_barricade', 'core');
-    const coverRubble = assets.getImage('cover_rubble', 'core');
-    const barrelImg = assets.getImage('prop_explosive', 'core');
-    const chasmImg = assets.getImage('tile_chasm', 'core');
-    const riftCrystal = assets.getImage('prop_rift_crystal', 'core');
-
-    for (let y = 0; y < GRID_SIZE; y++) {
-      for (let x = 0; x < GRID_SIZE; x++) {
-        const tile = state.grid[y][x];
-        const r = this.cellRect(x, y);
-
-        // 地板底图
-        const baseFloor = tile.variant === 0 ? floorA : floorB;
-        if (baseFloor) {
-          ctx.drawImage(baseFloor, r.x, r.y, r.w, r.h);
-          // 压暗一点提高前景角色与意图对比度
-          ctx.fillStyle = 'rgba(10, 15, 28, 0.30)';
-          ctx.fillRect(r.x, r.y, r.w, r.h);
-        } else {
-          ctx.fillStyle = (x + y) % 2 === 0 ? '#1e293b' : '#182234';
-          ctx.fillRect(r.x, r.y, r.w, r.h);
-        }
-
-        // 特殊地形
-        if (tile.type === TILE.CHASM) {
-          if (chasmImg) {
-            ctx.drawImage(chasmImg, r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-          }
-          const pulse = 0.2 + 0.14 * Math.sin(this.time * 3 + x + y);
-          ctx.fillStyle = `rgba(147, 51, 234, ${pulse})`;
-          ctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
-          if (riftCrystal) {
-            const s = r.w * 0.42;
-            ctx.globalAlpha = 0.7;
-            ctx.drawImage(riftCrystal, r.x + (r.w - s) * 0.5, r.y + (r.h - s) * 0.5, s, s);
-            ctx.globalAlpha = 1;
-          }
-          ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(r.x + 2.5, r.y + 2.5, r.w - 5, r.h - 5);
-        } else if (tile.type === TILE.BEDROCK) {
-          if (wallBedrock) {
-            ctx.drawImage(wallBedrock, r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-          }
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-          ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
-        } else if (tile.type === TILE.CRACKED) {
-          if (wallCracked) {
-            ctx.drawImage(wallCracked, r.x + 2, r.y + 2, r.w - 4, r.h - 4);
-          }
-          // 可爆破标识角标
-          this._drawTileHpPips(ctx, r, tile.hp, tile.maxHp, '#f59e0b');
-        } else if (tile.type === TILE.COVER) {
-          const img = tile.deployed ? coverBarricade : (coverRubble || coverBarricade);
-          if (img) {
-            ctx.drawImage(img, r.x + 4, r.y + 4, r.w - 8, r.h - 8);
-          }
-          this._drawTileHpPips(ctx, r, tile.hp, tile.maxHp, '#38bdf8');
-        } else if (tile.type === TILE.BARREL) {
-          if (barrelImg) {
-            ctx.drawImage(barrelImg, r.x + 4, r.y + 4, r.w - 8, r.h - 8);
-          }
-          const glow = 0.22 + 0.16 * Math.sin(this.time * 5);
-          ctx.strokeStyle = `rgba(249, 115, 22, ${0.5 + glow})`;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
-        }
-
-        // 精细网格线
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.drawImage(this.terrainLayer, 0, 0, this.boardSize, this.boardSize);
+    for (const { type, r } of this.animatedTiles) {
+      if (type === TILE.BARREL) {
+        ctx.strokeStyle = `rgba(249,115,22,${0.72 + 0.16 * Math.sin(this.time * 5)})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+      } else {
+        ctx.fillStyle = `rgba(147,51,234,${0.18 + 0.10 * Math.sin(this.time * 3)})`;
+        ctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
       }
     }
 
@@ -405,6 +348,110 @@ export class TacticalRenderer {
     this._drawFx(ctx);
 
     ctx.restore();
+  }
+
+  _cacheTerrain(state) {
+    this.cachedGrid = state.grid;
+    this.cachedRevision = state.terrainRevision;
+    this.animatedTiles = [];
+    this.terrainLayer.width = this.canvas.width;
+    this.terrainLayer.height = this.canvas.height;
+    const ctx = this.terrainLayer.getContext('2d');
+    ctx.scale(this.dpr, this.dpr);
+    const sectorPack = state.sector ? state.sector.pack : 'sector1';
+
+    // 1. 棋盘外框装饰
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(this.pad - 3, this.pad - 3, this.cellSize * GRID_SIZE + 6, this.cellSize * GRID_SIZE + 6);
+
+    // 2. 坐标刻度
+    ctx.fillStyle = '#64748b';
+    ctx.font = `600 ${Math.max(9, Math.floor(this.pad * 0.62))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cols = ['A', 'B', 'C', 'D', 'E', 'F'];
+    for (let i = 0; i < GRID_SIZE; i++) {
+      const cx = this.pad + (i + 0.5) * this.cellSize;
+      const cy = this.pad + (i + 0.5) * this.cellSize;
+      ctx.fillText(cols[i], cx, this.pad * 0.45);
+      ctx.fillText(String(i + 1), this.pad * 0.45, cy);
+    }
+
+    // 3. 地形格子渲染（真实贴图）
+    const floorA = assets.getImage('floor_a', sectorPack);
+    const floorB = assets.getImage('floor_b', sectorPack);
+    const wallBedrock = assets.getImage('wall_sector', sectorPack, true) || assets.getImage('wall_bedrock', 'core');
+    const wallCracked = assets.getImage('wall_cracked', 'core');
+    const coverBarricade = assets.getImage('cover_barricade', 'core');
+    const coverRubble = assets.getImage('cover_rubble', 'core');
+    const barrelImg = assets.getImage('prop_explosive', 'core');
+    const chasmImg = assets.getImage('tile_chasm', 'core');
+    const riftCrystal = assets.getImage('prop_rift_crystal', 'core');
+
+    for (let y = 0; y < GRID_SIZE; y++) {
+      for (let x = 0; x < GRID_SIZE; x++) {
+        const tile = state.grid[y][x];
+        const r = this.cellRect(x, y);
+
+        // 地板底图
+        const baseFloor = tile.variant === 0 ? floorA : floorB;
+        if (baseFloor) {
+          ctx.drawImage(baseFloor, r.x, r.y, r.w, r.h);
+          // 压暗一点提高前景角色与意图对比度
+          ctx.fillStyle = 'rgba(10, 15, 28, 0.30)';
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+        } else {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#1e293b' : '#182234';
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+        }
+
+        // 特殊地形
+        if (tile.type === TILE.CHASM) {
+          if (chasmImg) {
+            ctx.drawImage(chasmImg, r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+          }
+          this.animatedTiles.push({ type: tile.type, r });
+          if (riftCrystal) {
+            const s = r.w * 0.42;
+            ctx.globalAlpha = 0.7;
+            ctx.drawImage(riftCrystal, r.x + (r.w - s) * 0.5, r.y + (r.h - s) * 0.5, s, s);
+            ctx.globalAlpha = 1;
+          }
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(r.x + 2.5, r.y + 2.5, r.w - 5, r.h - 5);
+        } else if (tile.type === TILE.BEDROCK) {
+          if (wallBedrock) {
+            ctx.drawImage(wallBedrock, r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+          }
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+          ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+        } else if (tile.type === TILE.CRACKED) {
+          if (wallCracked) {
+            ctx.drawImage(wallCracked, r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+          }
+          // 可爆破标识角标
+          this._drawTileHpPips(ctx, r, tile.hp, tile.maxHp, '#f59e0b');
+        } else if (tile.type === TILE.COVER) {
+          const img = tile.deployed ? coverBarricade : (coverRubble || coverBarricade);
+          if (img) {
+            ctx.drawImage(img, r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+          }
+          this._drawTileHpPips(ctx, r, tile.hp, tile.maxHp, '#38bdf8');
+        } else if (tile.type === TILE.BARREL) {
+          if (barrelImg) {
+            ctx.drawImage(barrelImg, r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+          }
+          this.animatedTiles.push({ type: tile.type, r });
+        }
+
+        // 精细网格线
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(r.x, r.y, r.w, r.h);
+      }
+    }
   }
 
   _drawTileHpPips(ctx, r, hp, maxHp, color) {
@@ -557,6 +604,14 @@ export class TacticalRenderer {
 
   _drawUnit(ctx, unit, state, uiCtx) {
     const r = this.cellRect(unit.x, unit.y);
+    const motion = this.moves.get(unit.id);
+    if (motion) {
+      const t = Math.min((this.time - motion.start) / motion.duration, 1) * (motion.path.length - 1);
+      const i = Math.min(Math.floor(t), motion.path.length - 2);
+      const from = motion.path[i], to = motion.path[i + 1];
+      r.x = this.pad + (from.x + (to.x - from.x) * (t - i)) * r.w;
+      r.y = this.pad + (from.y + (to.y - from.y) * (t - i)) * r.h;
+    }
     const isSelected = uiCtx && uiCtx.selectedUnitId === unit.id;
     const isPlayer = unit.team === 'player';
 
@@ -596,6 +651,11 @@ export class TacticalRenderer {
       ctx.save();
       if (isPlayer && unit.moved && unit.acted) {
         ctx.globalAlpha = 0.72;
+      }
+      const hitLeft = this.hits.get(unit.id) - this.time;
+      if (hitLeft > 0) {
+        ctx.translate(Math.sin(hitLeft * 65) * hitLeft * 16, -hitLeft * 8);
+        ctx.filter = 'brightness(1.75)';
       }
       ctx.drawImage(sprite, b.x, b.y, b.w, b.h, dx, dy, dw, dh);
       ctx.restore();
@@ -689,7 +749,11 @@ export class TacticalRenderer {
       ctx.strokeStyle = ring.color;
       ctx.lineWidth = 3.5 * (1 - p) + 1;
       ctx.beginPath();
-      ctx.arc(ring.x, ring.y, Math.max(4, ring.maxR * p), 0, Math.PI * 2);
+      ctx.arc(ring.x, ring.y, Math.max(4, ring.maxR * Math.sqrt(p)), 0, Math.PI * 2);
+      if (ring.flare) {
+        ctx.fillStyle = ring.color;
+        ctx.fill();
+      }
       ctx.stroke();
       ctx.restore();
     }

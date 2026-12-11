@@ -7,6 +7,13 @@ export function emitFx(state, fx) {
   state.fxQueue.push(fx);
 }
 
+export function moveUnit(state, unit, x, y, path = [{ x: unit.x, y: unit.y }, { x, y }]) {
+  if (unit.x === x && unit.y === y) return;
+  emitFx(state, { type: 'move', unitId: unit.id, path });
+  unit.x = x;
+  unit.y = y;
+}
+
 export function addLog(state, text, tone = 'info') {
   state.logs.unshift({ text, tone, ts: Date.now() });
   if (state.logs.length > 12) state.logs.length = 12;
@@ -25,7 +32,7 @@ export function damageUnit(state, unit, amount, sourceLabel = '') {
 
   if (remaining > 0) {
     unit.hp = Math.max(0, unit.hp - remaining);
-    emitFx(state, { type: 'hit', x: unit.x, y: unit.y, color: unit.team === 'player' ? '#f87171' : '#fbbf24' });
+    emitFx(state, { type: 'hit', unitId: unit.id, x: unit.x, y: unit.y, color: unit.team === 'player' ? '#f87171' : '#fbbf24' });
     emitFx(state, { type: 'floatText', x: unit.x, y: unit.y, text: `-${remaining}`, color: '#f87171' });
     emitFx(state, { type: 'sfx', key: unit.team === 'player' ? 'damage' : 'impact' });
   } else {
@@ -34,7 +41,7 @@ export function damageUnit(state, unit, amount, sourceLabel = '') {
 
   if (unit.hp <= 0) {
     emitFx(state, { type: 'explosion', x: unit.x, y: unit.y, radius: 0.7, color: unit.team === 'player' ? '#ef4444' : '#f97316' });
-    emitFx(state, { type: 'sfx', key: unit.team === 'player' ? 'defeat' : 'enemy_down' });
+    if (unit.team === 'enemy') emitFx(state, { type: 'sfx', key: 'enemy_down' });
     if (unit.team === 'enemy') {
       state.score += unit.scoreValue || 120;
       state.stats.kills += 1;
@@ -56,6 +63,7 @@ export function damageTile(state, x, y, amount, isExplosive = false) {
   }
 
   if (tile.type === TILE.CRACKED) {
+    state.terrainRevision = (state.terrainRevision || 0) + 1;
     tile.hp -= isExplosive ? tile.hp : amount;
     if (tile.hp <= 0) {
       tile.type = TILE.FLOOR;
@@ -76,6 +84,7 @@ export function damageTile(state, x, y, amount, isExplosive = false) {
   }
 
   if (tile.type === TILE.COVER) {
+    state.terrainRevision = (state.terrainRevision || 0) + 1;
     tile.hp -= amount;
     if (tile.hp <= 0) {
       tile.type = TILE.FLOOR;
@@ -101,6 +110,7 @@ export function deployBarricade(state, x, y) {
   if (tile.type !== TILE.FLOOR) return false;
   if (getUnitAt(state, x, y)) return false;
 
+  state.terrainRevision = (state.terrainRevision || 0) + 1;
   tile.type = TILE.COVER;
   tile.hp = 2;
   tile.maxHp = 2;
@@ -138,8 +148,7 @@ export function pushUnit(state, unit, dx, dy, reason = '击退') {
   }
 
   if (targetTile.type === TILE.CHASM) {
-    unit.x = nx;
-    unit.y = ny;
+    moveUnit(state, unit, nx, ny);
     emitFx(state, { type: 'shake', power: 8 });
     emitFx(state, { type: 'floatText', x: nx, y: ny, text: '坠入裂隙!', color: '#c084fc' });
     unit.shield = 0;
@@ -162,8 +171,7 @@ export function pushUnit(state, unit, dx, dy, reason = '击退') {
     return false;
   }
 
-  unit.x = nx;
-  unit.y = ny;
+  moveUnit(state, unit, nx, ny);
   emitFx(state, { type: 'floatText', x: nx, y: ny, text: reason, color: '#fde047' });
   return true;
 }
@@ -172,6 +180,7 @@ export function detonateBarrel(state, x, y) {
   if (!inBounds(x, y)) return;
   const tile = state.grid[y][x];
   if (tile.type !== TILE.BARREL) return;
+  state.terrainRevision = (state.terrainRevision || 0) + 1;
 
   tile.type = TILE.FLOOR;
   tile.hp = 0;

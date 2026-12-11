@@ -122,6 +122,19 @@ export function computeReachableTiles(state, unit) {
   return result;
 }
 
+// 沿 BFS 距离回溯，移动动画逐格绕过矿壁。
+export function movementPath(reachable, unit, x, y) {
+  const path = [{ x, y }];
+  for (let distance = reachable.get(`${x},${y}`); distance > 1; distance--) {
+    const step = DIRS.find(d => reachable.get(`${x + d.dx},${y + d.dy}`) === distance - 1);
+    x += step.dx;
+    y += step.dy;
+    path.unshift({ x, y });
+  }
+  path.unshift({ x: unit.x, y: unit.y });
+  return path;
+}
+
 // 沿正交方向发射射线，返回经过的格子及最终命中点（单位或阻挡地形）
 export function traceRay(state, startX, startY, dx, dy, maxRange = GRID_SIZE) {
   const path = [];

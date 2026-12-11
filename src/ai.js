@@ -1,7 +1,7 @@
 // src/ai.js — 敌人模板、移动寻路与意图执行（冲撞/远程/自爆/重炮/重甲/工兵）
 
 import { TILE, DIRS, inBounds, manhattan, isWalkable, getUnitAt, traceRay, traceCharge } from './grid.js';
-import { emitFx, addLog, damageUnit, damageTile, pushUnit } from './terrain.js';
+import { moveUnit, emitFx, addLog, damageUnit, damageTile, pushUnit } from './terrain.js';
 import { recomputeEnemyIntent } from './intent.js';
 
 export const ENEMY_TEMPLATES = {
@@ -112,8 +112,7 @@ export function executeSingleEnemyIntent(state, enemy) {
     const res = traceCharge(state, enemy.x, enemy.y, it.dx, it.dy, it.range || 5);
     const sx = enemy.x;
     const sy = enemy.y;
-    enemy.x = res.stopX;
-    enemy.y = res.stopY;
+    moveUnit(state, enemy, res.stopX, res.stopY);
 
     if (sx !== enemy.x || sy !== enemy.y) {
       emitFx(state, { type: 'beam', x1: sx, y1: sy, x2: enemy.x, y2: enemy.y, color: '#fb923c' });
@@ -252,8 +251,7 @@ export function repositionEnemies(state) {
       if (bestMove) {
         const curScore = -manhattan(e.x, e.y, nearest.x, nearest.y) * 10;
         if (bestScore > curScore - 2) {
-          e.x = bestMove.x;
-          e.y = bestMove.y;
+          moveUnit(state, e, bestMove.x, bestMove.y);
           emitFx(state, { type: 'sfx', key: 'step', volume: 0.35 });
         } else {
           break;

@@ -136,19 +136,39 @@ export class UIController {
     }
   }
 
+  showLoadError(phase) {
+    const message = '矿区资源载入失败，点此重试';
+    if (phase === 'START') this.els.btnStartPlay.querySelector('span').textContent = message;
+    else if (phase === 'RESULT') this.els.resReason.textContent = '矿区资源载入失败，请再选一次关卡';
+    else this.els.phaseBanner.textContent = '矿区资源载入失败，点重开可重试';
+  }
+
   setScreen(phase) {
     const isStart = phase === 'START';
     this.els.screenStart.classList.toggle('hidden', !isStart);
     this.els.screenGame.classList.toggle('hidden', isStart);
     this.els.overlayResult.classList.toggle('hidden', phase !== 'RESULT');
+    this._syncModal();
   }
 
   setPauseVisible(visible) {
     this.els.overlayPause.classList.toggle('hidden', !visible);
+    this._syncModal();
   }
 
   setGuideVisible(visible) {
     this.els.overlayGuide.classList.toggle('hidden', !visible);
+    this._syncModal();
+  }
+
+  _syncModal() {
+    const dialogs = [this.els.overlayGuide, this.els.overlayPause, this.els.overlayResult];
+    const top = dialogs.find(el => !el.classList.contains('hidden'));
+    this.els.screenGame.inert = this.els.screenStart.inert = Boolean(top);
+    for (const dialog of dialogs) dialog.inert = dialog !== top;
+    if (top && !top.contains(document.activeElement)) {
+      top.querySelector('button:not(.hidden)').focus({ preventScroll: true });
+    }
   }
 
   updateMuteButton(muted) {
@@ -208,6 +228,8 @@ export class UIController {
       const selected = uiCtx.selectedUnitId === u.id;
       btn.className = `unit-card${selected ? ' selected' : ''}${u.hp <= 0 ? ' dead' : ''}${state.phase === 'PLAY' && u.moved && u.acted ? ' done' : ''}`;
       btn.dataset.unit = u.id;
+      btn.disabled = state.busy || u.hp <= 0;
+      btn.setAttribute('aria-pressed', String(selected));
 
       const hpPct = Math.round((u.hp / u.maxHp) * 100);
       const statusHtml = state.phase === 'DEPLOY'
@@ -252,7 +274,9 @@ export class UIController {
           const curS = unit.skills[unit.selectedSkill];
           this.els.skillDesc.textContent = `${curS.name}（${curS.rangeText}）：${curS.desc}`;
         } else {
-          this.els.skillDesc.textContent = state.sector.tip;
+          this.els.skillDesc.textContent = uiCtx.mode === 'INSPECT'
+            ? '已取消。点队员、移动或技能可重新选择目标。'
+            : `${unit.shortName} · 点青格移动，或先选技能再点橙格。拖开或双点取消。`;
         }
       } else {
         this.els.btnMoveMode.disabled = true;
@@ -282,6 +306,7 @@ export class UIController {
 
   renderResult(result, save) {
     const win = result.win;
+    this.els.overlayResult.dataset.outcome = win ? 'win' : 'lose';
     this.els.resTitle.textContent = win ? '矿区肃清 · 行动胜利' : '行动失败 · 撤离重整';
     this.els.resTitle.className = `res-title ${win ? 'win' : 'lose'}`;
     this.els.resReason.textContent = result.reason;

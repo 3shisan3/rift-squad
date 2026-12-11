@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link rel="icon" href="assets/packs/core/icon_target.png">
   <title>裂隙小队 — 回合制地形爆破战术</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -50,7 +51,7 @@
       <div id="sectorGrid" class="sector-grid"></div>
 
       <div class="start-actions">
-        <button id="btnStartPlay" type="button" class="k-btn k-blue btn-lg">
+        <button id="btnStartPlay" disabled type="button" class="k-btn k-blue btn-lg">
           <img class="btn-ic" src="assets/packs/core/icon_play.png" alt="">
           <span>进入矿区作战</span>
         </button>
@@ -171,22 +172,22 @@
         <div class="guide-item">
           <img src="assets/packs/core/icon_warning.png" alt="">
           <div>
-            <strong>1. 敌人意图全可见</strong>
-            <p>红色虚线、冲撞箭头与爆破红格已直接画在棋盘上；改变地形或推走敌人，红线会立刻实时偏移。</p>
+            <strong>1. 先部署，再走一步</strong>
+            <p>进入浅层矿区，点「一键快速部署」。点队员，再点青格移动。红线和红格标出敌人即将攻到的位置。</p>
           </div>
         </div>
         <div class="guide-item">
           <img src="assets/packs/core/icon_build.png" alt="">
           <div>
-            <strong>2. 爆破拆墙 + 部署掩体</strong>
-            <p>爆破手炸穿裂纹矿壁给狙击开线，也能部署掩体挡住冲撞和炮击；撞墙额外 +1 伤，推入紫色裂隙深渊直接秒杀！</p>
+            <strong>2. 点技能，再点橙格</strong>
+            <p>选爆破手的「定向爆破」拆裂纹墙，或放掩体挡炮线。手指拖开或双点同一格可取消瞄准。</p>
           </div>
         </div>
         <div class="guide-item">
           <img src="assets/packs/core/icon_target.png" alt="">
           <div>
-            <strong>3. 胜负与操作</strong>
-            <p>限定回合内清场即胜，任意队员阵亡则败。每名队员每回合可移动 1 次 + 施放 1 次技能；快捷键 1/2/3 选人、Q/E 选技、空格结束回合。</p>
+            <strong>3. 看红线，再结束回合</strong>
+            <p>每人每回合可移动和施技各一次。结束回合后敌人按标号行动。浅层限五回合清场，任一队员阵亡即撤离。</p>
           </div>
         </div>
       </div>

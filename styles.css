@@ -721,6 +721,9 @@ body {
 }
 
 .modal-card {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: 100%;
   max-width: 440px;
   background: linear-gradient(180deg, #16233c, #0d1628);
@@ -1116,4 +1119,31 @@ body {
   .tactical-log {
     display: none;
   }
+}
+
+@keyframes result-reveal {
+  0%, 25% { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes result-arrive {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes star-arrive {
+  from { opacity: 0; transform: scale(.55) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes retreat {
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+#overlayResult[data-outcome="win"] .result-card { border-top-color: var(--green); }
+#overlayResult[data-outcome="lose"] .result-card { border-top-color: var(--red); }
+@media (prefers-reduced-motion: no-preference) {
+  #overlayResult { animation: result-reveal .36s ease-out both; }
+  #overlayResult .result-card { animation: result-arrive .24s .12s ease-out both; }
+  #overlayResult .res-star.lit { animation: star-arrive .28s ease-out .16s both; }
+  #overlayResult .res-star.lit:nth-child(2) { animation-delay: .28s; }
+  #overlayResult .res-star.lit:nth-child(3) { animation-delay: .40s; }
+  #overlayResult[data-outcome="lose"] .res-title { animation: retreat .30s ease-out; }
 }
